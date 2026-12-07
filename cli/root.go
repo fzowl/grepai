@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/spf13/cobra"
+	"github.com/yoanbernabeu/grepai/embedder"
 )
 
 var (
@@ -25,6 +26,7 @@ project to serve as reliable context for developers and AI agents.`,
 
 func SetVersion(v string) {
 	version = v
+	embedder.SetClientVersion(v)
 }
 
 func Execute() error {

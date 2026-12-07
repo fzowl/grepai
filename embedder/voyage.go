@@ -28,11 +28,26 @@ const (
 	// document request, in tokens.
 	voyageContextChunkSize = 32_000
 
+	// voyageWrapperName identifies grepai in the X-Voyage-Wrapper header.
+	voyageWrapperName = "grepai"
+
 	// voyageBatchBudgetPercent is the share of a model's per-request token
 	// cap that a request may use according to the local estimate, which can
 	// undercount code.
 	voyageBatchBudgetPercent = 80
 )
+
+// clientVersion is the grepai version sent in the X-Voyage-Wrapper header. It is
+// set once at startup by SetClientVersion.
+var clientVersion = "dev"
+
+// SetClientVersion sets the grepai version that Voyage requests report in the
+// X-Voyage-Wrapper header. Empty values are ignored.
+func SetClientVersion(v string) {
+	if v != "" {
+		clientVersion = v
+	}
+}
 
 // voyageKind tells which Voyage endpoint a model is served by.
 type voyageKind int
@@ -460,6 +475,11 @@ func (e *VoyageEmbedder) post(ctx context.Context, path string, payload any) ([]
 		}
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Authorization", "Bearer "+e.apiKey)
+		// Voyage attributes requests by these headers. There is no Voyage Go SDK, so
+		// grepai sends them itself and keeps Go's own User-Agent: a voyageai-*
+		// User-Agent is reserved for the official SDKs.
+		req.Header.Set("X-Voyage-Model", e.model)
+		req.Header.Set("X-Voyage-Wrapper", voyageWrapperName+"/"+clientVersion)
 
 		resp, err := e.client.Do(req)
 		if err != nil {

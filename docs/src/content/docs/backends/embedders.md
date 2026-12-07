@@ -389,6 +389,7 @@ embedder:
 - The `voyage-context-*` models use the contextualized embeddings endpoint. grepai sends each chunk as one document with auto-chunking enabled (`chunk_size` 32000) and queries as a single query list. Each grepai chunk therefore gets its own vector, as with the other models: chunks of one file are not embedded together.
 - Requests are split to respect the 1000-input limit and the model's per-request token cap. `voyage-code-4` documents no token cap, so grepai applies none and halves a batch the API rejects as too large.
 - `max_retries` and `request_timeout_seconds` apply. Errors show the `detail` message of the Voyage API.
+- Every request carries `X-Voyage-Model` (the model name) and `X-Voyage-Wrapper` (`grepai/<version>`) so Voyage can attribute the traffic. grepai keeps its own `User-Agent`.
 - Reranking and multimodal models are not used by grepai.
 
 ## Changing Embedding Models

@@ -457,3 +457,58 @@ func TestParseVoyageError_RecognizesBatchLimits(t *testing.T) {
 		}
 	}
 }
+
+func TestVoyageEmbedder_SendsAttributionHeaders(t *testing.T) {
+	prev := clientVersion
+	t.Cleanup(func() { clientVersion = prev })
+	SetClientVersion("1.2.3")
+	SetClientVersion("") // ignored
+
+	type seen struct {
+		model, wrapper, userAgent, bodyModel, path string
+	}
+	var got []seen
+	handler := func(w http.ResponseWriter, r *http.Request) {
+		var req map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		s := seen{
+			model:     r.Header.Get("X-Voyage-Model"),
+			wrapper:   r.Header.Get("X-Voyage-Wrapper"),
+			userAgent: r.Header.Get("User-Agent"),
+			path:      r.URL.Path,
+		}
+		s.bodyModel, _ = req["model"].(string)
+		got = append(got, s)
+		if r.URL.Path == "/contextualizedembeddings" {
+			chunk := []map[string]any{{"embedding": voyageVector(1024), "index": 0}}
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": []map[string]any{{"index": 0, "data": chunk}}})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": []map[string]any{{"embedding": voyageVector(1024), "index": 0}}})
+	}
+
+	for _, model := range []string{"voyage-code-4", "voyage-law-2", "voyage-context-4"} {
+		e := newVoyageTestEmbedder(t, model, handler)
+		if _, err := e.Embed(context.Background(), "q"); err != nil {
+			t.Fatalf("%s query: %v", model, err)
+		}
+		if _, err := e.EmbedBatch(context.Background(), []string{"d"}); err != nil {
+			t.Fatalf("%s document: %v", model, err)
+		}
+	}
+
+	if len(got) != 6 {
+		t.Fatalf("requests = %d, want 6", len(got))
+	}
+	for _, s := range got {
+		if s.model == "" || s.model != s.bodyModel {
+			t.Errorf("%s: X-Voyage-Model = %q, body model = %q, want them equal and set", s.path, s.model, s.bodyModel)
+		}
+		if s.wrapper != "grepai/1.2.3" {
+			t.Errorf("%s: X-Voyage-Wrapper = %q, want grepai/1.2.3", s.path, s.wrapper)
+		}
+		if strings.HasPrefix(strings.ToLower(s.userAgent), "voyageai") {
+			t.Errorf("%s: User-Agent = %q, a voyageai-* agent is reserved for the official SDKs", s.path, s.userAgent)
+		}
+	}
+}
